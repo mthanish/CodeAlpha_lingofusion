@@ -56,6 +56,45 @@ class TranslationHistory(BaseModel):
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 # Supported languages
+# Languages that use non-Latin scripts
+NON_LATIN_LANGUAGES = ['hi', 'ar', 'ru', 'zh-CN', 'ja', 'ko', 'th', 'he', 'el']
+
+def romanize_text(text: str) -> str:
+    """Convert non-Latin text to Latin characters (romanization)"""
+    try:
+        # Use Unicode NFKD normalization to decompose characters
+        normalized = unicodedata.normalize('NFKD', text)
+        # Keep only ASCII characters
+        romanized = ''.join([c for c in normalized if ord(c) < 128])
+        
+        # If romanization resulted in empty string or very short result, 
+        # fall back to a more permissive approach
+        if len(romanized) < len(text) * 0.3:
+            # Try transliteration for common scripts
+            result = []
+            for char in text:
+                if ord(char) < 128:  # Already Latin
+                    result.append(char)
+                else:
+                    # Get character name and extract meaningful parts
+                    try:
+                        name = unicodedata.name(char, '')
+                        # Extract base letter from names like "CYRILLIC CAPITAL LETTER A"
+                        if 'LETTER' in name:
+                            letter = name.split('LETTER')[-1].strip()
+                            if letter and len(letter) < 10:
+                                result.append(letter[0].lower())
+                        else:
+                            result.append(char)
+                    except:
+                        result.append(char)
+            romanized = ''.join(result)
+        
+        return romanized.strip() if romanized.strip() else None
+    except Exception as e:
+        logging.error(f"Romanization error: {str(e)}")
+        return None
+
 SUPPORTED_LANGUAGES = [
     {"code": "auto", "name": "Auto Detect"},
     {"code": "en", "name": "English"},
