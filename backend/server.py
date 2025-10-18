@@ -52,6 +52,7 @@ class TranslationHistory(BaseModel):
     translated_text: str
     source_lang: str
     target_lang: str
+    transliteration: Optional[str] = None
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 # Supported languages
