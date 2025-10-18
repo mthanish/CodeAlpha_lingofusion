@@ -84,6 +84,7 @@ const TranslationTool = () => {
     setTargetLang(sourceLang);
     setSourceText(translatedText);
     setTranslatedText(sourceText);
+    setTransliteration("");
   };
 
   const handleCopy = () => {
