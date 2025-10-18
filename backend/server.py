@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,10 +6,10 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from typing import List, Optional
 import uuid
 from datetime import datetime, timezone
-
+from deep_translator import GoogleTranslator
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -25,46 +25,123 @@ app = FastAPI()
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
-
 # Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
+class TranslationRequest(BaseModel):
+    text: str
+    source_lang: str
+    target_lang: str
+
+class TranslationResponse(BaseModel):
+    translated_text: str
+    source_lang: str
+    target_lang: str
+    original_text: str
+
+class LanguageInfo(BaseModel):
+    code: str
+    name: str
+
+class TranslationHistory(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
+    original_text: str
+    translated_text: str
+    source_lang: str
+    target_lang: str
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+# Supported languages
+SUPPORTED_LANGUAGES = [
+    {"code": "auto", "name": "Auto Detect"},
+    {"code": "en", "name": "English"},
+    {"code": "hi", "name": "Hindi"},
+    {"code": "es", "name": "Spanish"},
+    {"code": "fr", "name": "French"},
+    {"code": "de", "name": "German"},
+    {"code": "zh-CN", "name": "Chinese (Simplified)"},
+    {"code": "ja", "name": "Japanese"},
+    {"code": "ko", "name": "Korean"},
+    {"code": "ru", "name": "Russian"},
+    {"code": "ar", "name": "Arabic"},
+    {"code": "pt", "name": "Portuguese"},
+    {"code": "it", "name": "Italian"},
+    {"code": "nl", "name": "Dutch"},
+    {"code": "tr", "name": "Turkish"},
+    {"code": "pl", "name": "Polish"},
+    {"code": "sv", "name": "Swedish"},
+    {"code": "da", "name": "Danish"},
+    {"code": "no", "name": "Norwegian"},
+    {"code": "fi", "name": "Finnish"},
+]
 
-# Add your routes to the router instead of directly to app
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "Language Translation Tool API"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+@api_router.get("/languages", response_model=List[LanguageInfo])
+async def get_languages():
+    """Get list of supported languages"""
+    return SUPPORTED_LANGUAGES
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
+@api_router.post("/translate", response_model=TranslationResponse)
+async def translate_text(request: TranslationRequest):
+    """Translate text from source language to target language"""
+    try:
+        # Validate input
+        if not request.text or not request.text.strip():
+            raise HTTPException(status_code=400, detail="Text cannot be empty")
+        
+        if request.source_lang == request.target_lang and request.source_lang != "auto":
+            raise HTTPException(status_code=400, detail="Source and target languages cannot be the same")
+        
+        # Perform translation
+        translator = GoogleTranslator(source=request.source_lang, target=request.target_lang)
+        translated = translator.translate(request.text)
+        
+        if not translated:
+            raise HTTPException(status_code=500, detail="Translation failed")
+        
+        # Save to history
+        history_item = TranslationHistory(
+            original_text=request.text,
+            translated_text=translated,
+            source_lang=request.source_lang,
+            target_lang=request.target_lang
+        )
+        
+        doc = history_item.model_dump()
+        doc['timestamp'] = doc['timestamp'].isoformat()
+        await db.translations.insert_one(doc)
+        
+        return TranslationResponse(
+            translated_text=translated,
+            source_lang=request.source_lang,
+            target_lang=request.target_lang,
+            original_text=request.text
+        )
     
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.error(f"Translation error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Translation failed: {str(e)}")
+
+@api_router.get("/history", response_model=List[TranslationHistory])
+async def get_translation_history(limit: int = 10):
+    """Get recent translation history"""
+    try:
+        history = await db.translations.find({}, {"_id": 0}).sort("timestamp", -1).limit(limit).to_list(limit)
+        
+        # Convert ISO string timestamps back to datetime objects
+        for item in history:
+            if isinstance(item['timestamp'], str):
+                item['timestamp'] = datetime.fromisoformat(item['timestamp'])
+        
+        return history
+    except Exception as e:
+        logging.error(f"Error fetching history: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to fetch history")
 
 # Include the router in the main app
 app.include_router(api_router)
