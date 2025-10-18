@@ -145,12 +145,18 @@ async def translate_text(request: TranslationRequest):
         if not translated:
             raise HTTPException(status_code=500, detail="Translation failed")
         
+        # Generate transliteration for non-Latin scripts
+        transliteration = None
+        if request.target_lang in NON_LATIN_LANGUAGES:
+            transliteration = romanize_text(translated)
+        
         # Save to history
         history_item = TranslationHistory(
             original_text=request.text,
             translated_text=translated,
             source_lang=request.source_lang,
-            target_lang=request.target_lang
+            target_lang=request.target_lang,
+            transliteration=transliteration
         )
         
         doc = history_item.model_dump()
@@ -161,7 +167,8 @@ async def translate_text(request: TranslationRequest):
             translated_text=translated,
             source_lang=request.source_lang,
             target_lang=request.target_lang,
-            original_text=request.text
+            original_text=request.text,
+            transliteration=transliteration
         )
     
     except HTTPException:
