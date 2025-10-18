@@ -13,6 +13,7 @@ const API = `${BACKEND_URL}/api`;
 const TranslationTool = () => {
   const [sourceText, setSourceText] = useState("");
   const [translatedText, setTranslatedText] = useState("");
+  const [transliteration, setTransliteration] = useState("");
   const [sourceLang, setSourceLang] = useState("auto");
   const [targetLang, setTargetLang] = useState("es");
   const [languages, setLanguages] = useState([]);
