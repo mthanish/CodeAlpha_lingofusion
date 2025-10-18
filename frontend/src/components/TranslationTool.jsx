@@ -64,6 +64,7 @@ const TranslationTool = () => {
         target_lang: targetLang,
       });
       setTranslatedText(response.data.translated_text);
+      setTransliteration(response.data.transliteration || "");
       toast.success("Translation completed!");
       fetchHistory();
     } catch (error) {
