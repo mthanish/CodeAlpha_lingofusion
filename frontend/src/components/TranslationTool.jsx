@@ -109,6 +109,7 @@ const TranslationTool = () => {
   const loadHistoryItem = (item) => {
     setSourceText(item.original_text);
     setTranslatedText(item.translated_text);
+    setTransliteration(item.transliteration || "");
     setSourceLang(item.source_lang);
     setTargetLang(item.target_lang);
     setShowHistory(false);
