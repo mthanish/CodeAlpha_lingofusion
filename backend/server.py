@@ -38,6 +38,7 @@ class TranslationResponse(BaseModel):
     source_lang: str
     target_lang: str
     original_text: str
+    transliteration: Optional[str] = None
 
 class LanguageInfo(BaseModel):
     code: str
