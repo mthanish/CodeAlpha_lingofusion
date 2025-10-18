@@ -279,6 +279,11 @@ const TranslationTool = () => {
                     <div className="translated-text" data-testid="translated-text-output">
                       {translatedText}
                     </div>
+                    {transliteration && (
+                      <div className="transliteration-text" data-testid="transliteration-output">
+                        <span className="transliteration-label">Transliteration:</span> {transliteration}
+                      </div>
+                    )}
                   </div>
                 )}
               </CardContent>
